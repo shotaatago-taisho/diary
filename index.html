@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>5年日記</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: "Hiragino Kaku Gothic ProN", "Hiragino Sans", sans-serif;
+      background: #f5f0eb;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 40px 16px;
+    }
+
+    h1 {
+      font-size: 1.4rem;
+      font-weight: 700;
+      color: #3a2e28;
+      letter-spacing: 0.1em;
+      margin-bottom: 32px;
+    }
+
+    .card {
+      background: #fff;
+      border-radius: 16px;
+      box-shadow: 0 2px 16px rgba(0,0,0,0.08);
+      width: 100%;
+      max-width: 520px;
+      padding: 28px 28px 24px;
+    }
+
+    /* 日付ナビ */
+    .date-nav {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 28px;
+    }
+
+    .date-nav button {
+      background: none;
+      border: 1px solid #d4c9bf;
+      border-radius: 8px;
+      width: 36px;
+      height: 36px;
+      font-size: 1.1rem;
+      cursor: pointer;
+      color: #7a6a60;
+      transition: background 0.15s;
+    }
+
+    .date-nav button:hover { background: #f5f0eb; }
+    .date-nav button:disabled { opacity: 0.3; cursor: default; }
+
+    #date-display {
+      font-size: 1.05rem;
+      font-weight: 700;
+      color: #3a2e28;
+      letter-spacing: 0.05em;
+    }
+
+    /* 年ごとの行 */
+    .year-rows {
+      display: flex;
+      flex-direction: column;
+      gap: 0;
+    }
+
+    .year-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 12px 0;
+      border-bottom: 1px solid #f0e8e0;
+    }
+
+    .year-row:last-child { border-bottom: none; }
+
+    .year-label {
+      font-size: 0.82rem;
+      font-weight: 700;
+      color: #b0a096;
+      width: 36px;
+      flex-shrink: 0;
+      text-align: right;
+    }
+
+    .year-row.current-year .year-label {
+      color: #8a6a4a;
+    }
+
+    .year-row.current-year {
+      background: #fffaf5;
+      margin: 0 -28px;
+      padding: 14px 28px;
+      border-bottom: 1px solid #f0e8e0;
+    }
+
+    .entry-input {
+      flex: 1;
+      border: none;
+      border-bottom: 1.5px solid transparent;
+      padding: 6px 4px;
+      font-size: 0.95rem;
+      font-family: inherit;
+      color: #3a2e28;
+      background: transparent;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+
+    .entry-input:not(:disabled) {
+      border-bottom-color: #e0d8d0;
+    }
+
+    .entry-input:not(:disabled):focus {
+      border-bottom-color: #c2a98a;
+    }
+
+    .entry-input:disabled {
+      color: #5a4a40;
+      cursor: default;
+      -webkit-text-fill-color: #5a4a40;
+      opacity: 1;
+    }
+
+    .entry-input::placeholder { color: #d0c8c0; }
+
+    .empty-past {
+      flex: 1;
+      font-size: 0.88rem;
+      color: #d0c8c0;
+      padding: 6px 4px;
+      font-style: italic;
+    }
+
+    /* 保存ボタン */
+    .actions {
+      display: flex;
+      justify-content: flex-end;
+      margin-top: 20px;
+    }
+
+    .btn-save {
+      background: #8a6a4a;
+      color: #fff;
+      border: none;
+      border-radius: 10px;
+      padding: 10px 28px;
+      font-size: 0.9rem;
+      font-family: inherit;
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+
+    .btn-save:hover { background: #6e5238; }
+
+    .toast {
+      position: fixed;
+      bottom: 32px;
+      left: 50%;
+      transform: translateX(-50%) translateY(20px);
+      background: #3a2e28;
+      color: #fff;
+      padding: 10px 22px;
+      border-radius: 20px;
+      font-size: 0.85rem;
+      opacity: 0;
+      transition: opacity 0.3s, transform 0.3s;
+      pointer-events: none;
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+  </style>
+</head>
+<body>
+  <h1>📔 5年日記</h1>
+
+  <div class="card">
+    <div class="date-nav">
+      <button id="prev-btn">‹</button>
+      <span id="date-display"></span>
+      <button id="next-btn">›</button>
+    </div>
+
+    <div class="year-rows" id="year-rows"></div>
+
+    <div class="actions">
+      <button class="btn-save" id="save-btn">保存</button>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    const STORAGE_KEY = 'five-year-diary';
+    const YEARS = 5;
+
+    function today() {
+      const d = new Date();
+      return { y: d.getFullYear(), m: d.getMonth() + 1, day: d.getDate() };
+    }
+
+    function toKey(m, day) {
+      return `${String(m).padStart(2,'0')}-${String(day).padStart(2,'0')}`;
+    }
+
+    function formatDisplay(m, day) {
+      return `${m}月${day}日`;
+    }
+
+    function loadData() {
+      return JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
+    }
+
+    function saveData(data) {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+    }
+
+    const t = today();
+    let currentM = t.m;
+    let currentDay = t.day;
+    const thisYear = t.y;
+
+    const prevBtn = document.getElementById('prev-btn');
+    const nextBtn = document.getElementById('next-btn');
+    const dateDisplay = document.getElementById('date-display');
+    const yearRows = document.getElementById('year-rows');
+    const saveBtn = document.getElementById('save-btn');
+    const toastEl = document.getElementById('toast');
+
+    // 現在の入力欄（今年分）
+    let currentInput = null;
+
+    function daysInMonth(m, y) {
+      return new Date(y, m, 0).getDate();
+    }
+
+    function shiftDay(delta) {
+      const date = new Date(thisYear, currentM - 1, currentDay);
+      date.setDate(date.getDate() + delta);
+      currentM = date.getMonth() + 1;
+      currentDay = date.getDate();
+      render();
+    }
+
+    function render() {
+      dateDisplay.textContent = formatDisplay(currentM, currentDay);
+      const key = toKey(currentM, currentDay);
+      const data = loadData();
+
+      yearRows.innerHTML = '';
+      currentInput = null;
+
+      for (let offset = YEARS - 1; offset >= 0; offset--) {
+        const year = thisYear - offset;
+        const isCurrentYear = offset === 0;
+
+        const row = document.createElement('div');
+        row.className = 'year-row' + (isCurrentYear ? ' current-year' : '');
+
+        const label = document.createElement('span');
+        label.className = 'year-label';
+        label.textContent = year;
+        row.appendChild(label);
+
+        const stored = data[year]?.[key] || '';
+
+        if (isCurrentYear) {
+          const inp = document.createElement('input');
+          inp.type = 'text';
+          inp.className = 'entry-input';
+          inp.placeholder = '今日の一行…';
+          inp.maxLength = 200;
+          inp.value = stored;
+          currentInput = inp;
+          row.appendChild(inp);
+        } else {
+          if (stored) {
+            const inp = document.createElement('input');
+            inp.type = 'text';
+            inp.className = 'entry-input';
+            inp.value = stored;
+            inp.disabled = true;
+            row.appendChild(inp);
+          } else {
+            const empty = document.createElement('span');
+            empty.className = 'empty-past';
+            empty.textContent = '—';
+            row.appendChild(empty);
+          }
+        }
+
+        yearRows.appendChild(row);
+      }
+    }
+
+    function showToast(msg) {
+      toastEl.textContent = msg;
+      toastEl.classList.add('show');
+      setTimeout(() => toastEl.classList.remove('show'), 1800);
+    }
+
+    saveBtn.addEventListener('click', () => {
+      if (!currentInput) return;
+      const key = toKey(currentM, currentDay);
+      const data = loadData();
+      if (!data[thisYear]) data[thisYear] = {};
+      data[thisYear][key] = currentInput.value;
+      saveData(data);
+      showToast('保存しました ✓');
+    });
+
+    prevBtn.addEventListener('click', () => shiftDay(-1));
+    nextBtn.addEventListener('click', () => shiftDay(1));
+
+    document.addEventListener('keydown', e => {
+      if ((e.ctrlKey || e.metaKey) && e.key === 's') {
+        e.preventDefault();
+        saveBtn.click();
+      }
+    });
+
+    render();
+  </script>
+</body>
+</html>
